@@ -132,53 +132,72 @@ export async function deleteWorkout(id: number) {
 // ─── Stats ─────────────────────────────────────────────────────────
 export async function getWorkoutStats() {
   // Today stats
-  const todayResult = await db
-    .selectFrom("workouts")
-    .select([
-      sql<number>`COALESCE(SUM(duration_minutes), 0)`.as("total_minutes"),
-      sql<number>`COALESCE(SUM(calories_burned), 0)`.as("total_calories"),
-    ])
-    .where(sql`date(created_at)`, "=", sql`date('now')`)
-    .executeTakeFirstOrThrow();
+  let todayMinutes = 0;
+  let todayCalories = 0;
+  try {
+    const todayResult = await db
+      .selectFrom("workouts")
+      .select([
+        sql<number>`COALESCE(SUM(duration_minutes), 0)`.as("total_minutes"),
+        sql<number>`COALESCE(SUM(calories_burned), 0)`.as("total_calories"),
+      ])
+      .where(sql`date(created_at)`, "=", sql`date('now')`)
+      .executeTakeFirst();
+    todayMinutes = Number(todayResult?.total_minutes ?? 0);
+    todayCalories = Number(todayResult?.total_calories ?? 0);
+  } catch {
+    // silently fall back to 0
+  }
+
   // This week stats
-  const weekResult = await sql<{ days_count: number }>`
-    SELECT COUNT(DISTINCT date(created_at)) as days_count
-    FROM workouts
-    WHERE created_at >= date('now', 'weekday 0', '-7 days')
-      AND crneated_at < date('now', '+1 day')
-  `.execute(db);
-  const weekDays = Number(weekResult.rows[0]?.days_count ?? 0);
+  let weekDays = 0;
+  try {
+    const weekResult = await sql<{ days_count: number }>`
+      SELECT COUNT(DISTINCT date(created_at)) as days_count
+      FROM workouts
+      WHERE created_at >= date('now', 'weekday 0', '-7 days')
+        AND created_at < date('now', '+1 day')
+    `.execute(db);
+    weekDays = Number(weekResult.rows[0]?.days_count ?? 0);
+  } catch {
+    // silently fall back to 0
+  }
 
-  // Streak calculation using raw SQL for recursive CTE
-  const streakResult = await sql<{ streak: number }>`
-    WITH RECURSIVE dates AS (
-      SELECT date('now') as dt
-      UNION ALL
-      SELECT date(dt, '-1 day') FROM dates
-      WHERE dt > (SELECT MIN(date(created_at)) FROM workouts)
-          )
-    SELECT COUNT(*) as streak
-              FROM dates d
-    WHERE EXISTS (
-      SELECT 1 FROM workouts WHERE date(created_at) = d.dt
-            )
-    AND d.dt >= (
-      SELECT COALESCE(MAX(CASE WHEN missing THEN dt ELSE NULL END), date('now'))
-      FROM (
-        SELECT dt,
-               NOT EXISTS (SELECT 1 FROM workouts WHERE date(created_at) = d.dt) as missing
-        FROM dates d
+  // Streak calculation
+  let streak = 0;
+  try {
+    const streakResult = await sql<{ streak: number }>`
+      WITH RECURSIVE dates AS (
+        SELECT date('now') as dt
+        UNION ALL
+        SELECT date(dt, '-1 day') FROM dates
+        WHERE dt > (SELECT COALESCE(MIN(date(created_at)), date('now')) FROM workouts)
       )
-    )
-  `.execute(db);
+      SELECT COUNT(*) as streak
+      FROM dates d
+      WHERE EXISTS (
+        SELECT 1 FROM workouts WHERE date(created_at) = d.dt
+      )
+      AND d.dt >= (
+        SELECT COALESCE(MAX(CASE WHEN missing THEN dt ELSE NULL END), date('now'))
+        FROM (
+          SELECT dt,
+                 NOT EXISTS (SELECT 1 FROM workouts WHERE date(created_at) = d.dt) as missing
+          FROM dates d
+        )
+      )
+    `.execute(db);
+    streak = Number(streakResult.rows[0]?.streak ?? 0);
+  } catch {
+    // silently fall back to 0
+  }
 
-  const streak = Number(streakResult.rows[0]?.streak ?? 0);
   return {
-    today_minutes: Number(todayResult.total_minutes),
-    today_calories: Number(todayResult.total_calories),
+    today_minutes: todayMinutes,
+    today_calories: todayCalories,
     week_days: weekDays,
     week_goal: 5,
     streak_days: streak,
-    streak_record: 14,
+    streak_record: Math.max(streak, 14),
   };
 }

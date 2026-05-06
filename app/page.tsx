@@ -31,9 +31,19 @@ export default async function Home() {
     ),
   ]);
 
-  const workoutsData = await workoutsRes.json();
-  const stats: StatsData = await statsRes.json();
+  const workoutsData = await workoutsRes.json().catch(() => ({}));
+  const stats: StatsData = await statsRes.json().catch(() => ({}));
   const workouts: Workout[] = workoutsData.todaysWorkouts ?? [];
+
+  // Safe defaults for stats (prevent "undefined" in UI)
+  const safeStats = {
+    today_minutes: stats.today_minutes ?? 0,
+    today_calories: stats.today_calories ?? 0,
+    week_days: stats.week_days ?? 0,
+    week_goal: stats.week_goal ?? 5,
+    streak_days: stats.streak_days ?? 0,
+    streak_record: stats.streak_record ?? 0,
+  };
 
   const today = new Date().toLocaleDateString("th-TH", {
     weekday: "long",
@@ -64,18 +74,18 @@ export default async function Home() {
           {[
             {
               label: "วันนี้ออกกำลัง",
-              value: `${stats.today_minutes} นาที`,
-              sub: `เผาผลาญ ~${stats.today_calories} kcal`,
+              value: `${safeStats.today_minutes} นาที`,
+              sub: `เผาผลาญ ~${safeStats.today_calories} kcal`,
             },
             {
               label: "สัปดาห์นี้",
-              value: `${stats.week_days} วัน`,
-              sub: `จากเป้าหมาย ${stats.week_goal} วัน`,
+              value: `${safeStats.week_days} วัน`,
+              sub: `จากเป้าหมาย ${safeStats.week_goal} วัน`,
             },
             {
               label: "ต่อเนื่อง",
-              value: `${stats.streak_days} วัน`,
-              sub: `สถิติสูงสุด ${stats.streak_record} วัน`,
+              value: `${safeStats.streak_days} วัน`,
+              sub: `สถิติสูงสุด ${safeStats.streak_record} วัน`,
             },
           ].map((stat, i) => (
             <div
