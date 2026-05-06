@@ -9,6 +9,9 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@libsql/client": "^0.17.3",
+    "@libsql/kysely-libsql": "^0.4.1",
+    "kysely": "^0.28.17",
     "next": "16.2.4",
     "react": "19.2.4",
     "react-dom": "19.2.4"
